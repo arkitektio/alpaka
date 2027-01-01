@@ -593,6 +593,25 @@ type ImageResponse {
 }
 
 """
+What a person wants every assistant that answers them to follow, in their own words
+"""
+type Instructions {
+  id: ID!
+
+  """The instructions, as Markdown"""
+  text: String!
+  updatedAt: DateTime!
+}
+
+"""Your standing instructions"""
+input InstructionsInput {
+  """
+  What every assistant that answers you should follow, as Markdown; empty for none
+  """
+  text: String!
+}
+
+"""
 The `JSON` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf).
 """
 scalar JSON @specifiedBy(url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf")
@@ -907,6 +926,11 @@ type Mutation {
 
   """Forget one of the assigner's memories by name; whether there was one"""
   forget(input: ForgetInput!): Boolean! @auth(required_scopes: ["alpaka_write"], any_role_of: ["alpaka_editor"])
+
+  """
+  Replace your own standing instructions, which every assistant that answers you reads. Refused in a task
+  """
+  setMyInstructions(input: InstructionsInput!): Instructions! @auth(required_scopes: ["alpaka_write"], any_role_of: ["alpaka_editor"])
 }
 
 """The answer to a yes/no question"""
@@ -1145,6 +1169,14 @@ type Query {
   Who assigned the task this request is made for: whose memories it reaches
   """
   assigner: User! @auth(required_scopes: ["alpaka_read"])
+
+  """
+  The standing instructions of the person who assigned the task this request is made for, if they wrote any. Needs the task's provenance token
+  """
+  instructions: Instructions @auth(required_scopes: ["alpaka_read"])
+
+  """Your own standing instructions, if you wrote any. Refused in a task"""
+  myInstructions: Instructions @auth(required_scopes: ["alpaka_read"])
 }
 
 """A similarity query against a collection"""

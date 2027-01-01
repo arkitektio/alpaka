@@ -23,3 +23,15 @@ query Assigner {
     name
   }
 }
+
+query Instructions {
+  instructions {
+    ...Instructions
+  }
+}
+
+query MyInstructions {
+  myInstructions {
+    ...Instructions
+  }
+}

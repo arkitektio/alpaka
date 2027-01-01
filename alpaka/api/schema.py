@@ -231,6 +231,11 @@ class ImageInput(BaseModel):
     description: str
     model_config = ConfigDict(frozen=True, extra='forbid', populate_by_name=True, use_enum_values=True)
 
+class InstructionsInput(BaseModel):
+    """Your standing instructions"""
+    text: str = Field(description='What every assistant that answers you should follow, as Markdown; empty for none')
+    model_config = ConfigDict(frozen=True, extra='forbid', populate_by_name=True, use_enum_values=True)
+
 class LLMModelFilter(BaseModel):
     """Filter for LLMModel"""
     in_collaboration: ID | None = Field(validation_alias=AliasChoices('in_collaboration', 'inCollaboration'), serialization_alias='inCollaboration', default=None, description='Only what is in this collaboration (its key): put in, or part of what was')
@@ -475,6 +480,21 @@ class MemoryIndexEntry(BaseModel):
         document = 'fragment MemoryIndexEntry on Memory {\n  id\n  name\n  description\n  kind\n  __typename\n}'
         name = 'MemoryIndexEntry'
         type = 'Memory'
+
+class Instructions(BaseModel):
+    """What a person wants every assistant that answers them to follow, in their own words"""
+    typename: Literal['Instructions'] = Field(alias='__typename', default='Instructions', exclude=True)
+    id: ID
+    text: str
+    'The instructions, as Markdown'
+    updated_at: datetime = Field(alias='updatedAt')
+    model_config = ConfigDict(frozen=True)
+
+    class Meta:
+        """Meta class for Instructions"""
+        document = 'fragment Instructions on Instructions {\n  id\n  text\n  updatedAt\n  __typename\n}'
+        name = 'Instructions'
+        type = 'Instructions'
 
 class ListMessageAgent(BaseModel):
     """A participant in a room"""
@@ -780,6 +800,19 @@ class ForgetMutation(BaseModel):
         """Meta class for Forget """
         document = 'mutation Forget($name: String!) {\n  forget(input: {name: $name})\n}'
 
+class SetMyInstructionsMutation(BaseModel):
+    """No documentation found for this operation."""
+    set_my_instructions: Instructions = Field(alias='setMyInstructions')
+    'Replace your own standing instructions, which every assistant that answers you reads. Refused in a task'
+
+    class Arguments(BaseModel):
+        """Arguments for SetMyInstructions """
+        input: InstructionsInput
+
+    class Meta:
+        """Meta class for SetMyInstructions """
+        document = 'fragment Instructions on Instructions {\n  id\n  text\n  updatedAt\n  __typename\n}\n\nmutation SetMyInstructions($input: InstructionsInput!) {\n  setMyInstructions(input: $input) {\n    ...Instructions\n    __typename\n  }\n}'
+
 class SendMutation(BaseModel):
     """No documentation found for this operation."""
     send: Message
@@ -1069,6 +1102,32 @@ class AssignerQuery(BaseModel):
         """Meta class for Assigner """
         document = 'query Assigner {\n  assigner {\n    sub\n    preferredUsername\n    name\n    __typename\n  }\n}'
 
+class InstructionsQuery(BaseModel):
+    """No documentation found for this operation."""
+    instructions: Instructions | None = Field(default=None)
+    "The standing instructions of the person who assigned the task this request is made for, if they wrote any. Needs the task's provenance token"
+
+    class Arguments(BaseModel):
+        """Arguments for Instructions """
+        pass
+
+    class Meta:
+        """Meta class for Instructions """
+        document = 'fragment Instructions on Instructions {\n  id\n  text\n  updatedAt\n  __typename\n}\n\nquery Instructions {\n  instructions {\n    ...Instructions\n    __typename\n  }\n}'
+
+class MyInstructionsQuery(BaseModel):
+    """No documentation found for this operation."""
+    my_instructions: Instructions | None = Field(default=None, alias='myInstructions')
+    'Your own standing instructions, if you wrote any. Refused in a task'
+
+    class Arguments(BaseModel):
+        """Arguments for MyInstructions """
+        pass
+
+    class Meta:
+        """Meta class for MyInstructions """
+        document = 'fragment Instructions on Instructions {\n  id\n  text\n  updatedAt\n  __typename\n}\n\nquery MyInstructions {\n  myInstructions {\n    ...Instructions\n    __typename\n  }\n}'
+
 class GetMessageQuery(BaseModel):
     """No documentation found for this operation."""
     message: Message
@@ -1174,6 +1233,28 @@ class ListRoomsQuery(BaseModel):
     class Meta:
         """Meta class for ListRooms """
         document = 'fragment Room on Room {\n  id\n  title\n  description\n  __typename\n}\n\nquery ListRooms($filter: RoomFilter, $order: [RoomOrder!], $pagination: OffsetPaginationInput) {\n  rooms(filters: $filter, ordering: $order, pagination: $pagination) {\n    ...Room\n    __typename\n  }\n}'
+
+class RoomMessagesQueryRoom(BaseModel):
+    """A room agents and users converse in"""
+    __identifier__: ClassVar[Literal['@alpaka/room']] = '@alpaka/room'
+    typename: Literal['Room'] = Field(alias='__typename', default='Room', exclude=True)
+    id: ID
+    messages: tuple[ListMessage, ...]
+    model_config = ConfigDict(frozen=True)
+
+class RoomMessagesQuery(BaseModel):
+    """No documentation found for this operation."""
+    room: RoomMessagesQueryRoom
+    'Get a single room by ID'
+
+    class Arguments(BaseModel):
+        """Arguments for RoomMessages """
+        id: ID
+        limit: Annotated[int | None, GraphQLDefault('50')] = Field(default=None)
+
+    class Meta:
+        """Meta class for RoomMessages """
+        document = 'fragment ListMessage on Message {\n  id\n  text\n  isStreaming\n  agent {\n    id\n    name\n    __typename\n  }\n  attachedStructures {\n    object\n    identifier\n    __typename\n  }\n  __typename\n}\n\nquery RoomMessages($id: ID!, $limit: Int = 50) {\n  room(id: $id) {\n    id\n    messages(ordering: [{createdAt: DESC}], pagination: {limit: $limit}) {\n      ...ListMessage\n      __typename\n    }\n    __typename\n  }\n}'
 
 class WatchRoomSubscriptionRoomJoin(BaseModel):
     """A participant in a room"""
@@ -1577,6 +1658,42 @@ Returns:
         variables: dict[str, builtins.object] = {}
         variables['name'] = name
         return self.execute(ForgetMutation, variables, task=task).forget
+
+    async def aset_my_instructions(self, text: str, task: TaskLike | None=None) -> Instructions:
+        """SetMyInstructions 
+
+Replace your own standing instructions, which every assistant that answers you reads. Refused in a task
+
+Args:
+    text: What every assistant that answers you should follow, as Markdown; empty for none
+    task (rath.task.TaskLike, optional): The task this call is made for; the ambient one by default.
+
+Returns:
+    Instructions
+"""
+        variables: dict[str, builtins.object] = {}
+        _input: dict[str, builtins.object] = {}
+        _input['text'] = text
+        variables['input'] = _input
+        return (await self.aexecute(SetMyInstructionsMutation, variables, task=task)).set_my_instructions
+
+    def set_my_instructions(self, text: str, task: TaskLike | None=None) -> Instructions:
+        """SetMyInstructions 
+
+Replace your own standing instructions, which every assistant that answers you reads. Refused in a task
+
+Args:
+    text: What every assistant that answers you should follow, as Markdown; empty for none
+    task (rath.task.TaskLike, optional): The task this call is made for; the ambient one by default.
+
+Returns:
+    Instructions
+"""
+        variables: dict[str, builtins.object] = {}
+        _input: dict[str, builtins.object] = {}
+        _input['text'] = text
+        variables['input'] = _input
+        return self.execute(SetMyInstructionsMutation, variables, task=task).set_my_instructions
 
     async def asend(self, text: str, room: IDCoercible, agent_id: str, attach_structures: list[StructureInput] | None | UnsetType=UNSET, task: TaskLike | None=None) -> Message:
         """Send 
@@ -2350,6 +2467,62 @@ Returns:
         variables: dict[str, builtins.object] = {}
         return self.execute(AssignerQuery, variables, task=task).assigner
 
+    async def ainstructions(self, task: TaskLike | None=None) -> Instructions | None:
+        """Instructions 
+
+The standing instructions of the person who assigned the task this request is made for, if they wrote any. Needs the task's provenance token
+
+Args:
+    task (rath.task.TaskLike, optional): The task this call is made for; the ambient one by default.
+
+Returns:
+    Instructions | None
+"""
+        variables: dict[str, builtins.object] = {}
+        return (await self.aexecute(InstructionsQuery, variables, task=task)).instructions
+
+    def instructions(self, task: TaskLike | None=None) -> Instructions | None:
+        """Instructions 
+
+The standing instructions of the person who assigned the task this request is made for, if they wrote any. Needs the task's provenance token
+
+Args:
+    task (rath.task.TaskLike, optional): The task this call is made for; the ambient one by default.
+
+Returns:
+    Instructions | None
+"""
+        variables: dict[str, builtins.object] = {}
+        return self.execute(InstructionsQuery, variables, task=task).instructions
+
+    async def amy_instructions(self, task: TaskLike | None=None) -> Instructions | None:
+        """MyInstructions 
+
+Your own standing instructions, if you wrote any. Refused in a task
+
+Args:
+    task (rath.task.TaskLike, optional): The task this call is made for; the ambient one by default.
+
+Returns:
+    Instructions | None
+"""
+        variables: dict[str, builtins.object] = {}
+        return (await self.aexecute(MyInstructionsQuery, variables, task=task)).my_instructions
+
+    def my_instructions(self, task: TaskLike | None=None) -> Instructions | None:
+        """MyInstructions 
+
+Your own standing instructions, if you wrote any. Refused in a task
+
+Args:
+    task (rath.task.TaskLike, optional): The task this call is made for; the ambient one by default.
+
+Returns:
+    Instructions | None
+"""
+        variables: dict[str, builtins.object] = {}
+        return self.execute(MyInstructionsQuery, variables, task=task).my_instructions
+
     async def aget_message(self, id: IDCoercible, task: TaskLike | None=None) -> Message:
         """GetMessage 
 
@@ -2609,6 +2782,44 @@ Returns:
         if pagination is not UNSET:
             variables['pagination'] = pagination
         return self.execute(ListRoomsQuery, variables, task=task).rooms
+
+    async def aroom_messages(self, id: IDCoercible, limit: int | None | UnsetType=UNSET, task: TaskLike | None=None) -> RoomMessagesQueryRoom:
+        """RoomMessages 
+
+Get a single room by ID
+
+Args:
+    id (ID): No description
+    limit (int | None, optional): No description. Defaults to 50
+    task (rath.task.TaskLike, optional): The task this call is made for; the ambient one by default.
+
+Returns:
+    RoomMessagesQueryRoom
+"""
+        variables: dict[str, builtins.object] = {}
+        variables['id'] = id
+        if limit is not UNSET:
+            variables['limit'] = limit
+        return (await self.aexecute(RoomMessagesQuery, variables, task=task)).room
+
+    def room_messages(self, id: IDCoercible, limit: int | None | UnsetType=UNSET, task: TaskLike | None=None) -> RoomMessagesQueryRoom:
+        """RoomMessages 
+
+Get a single room by ID
+
+Args:
+    id (ID): No description
+    limit (int | None, optional): No description. Defaults to 50
+    task (rath.task.TaskLike, optional): The task this call is made for; the ambient one by default.
+
+Returns:
+    RoomMessagesQueryRoom
+"""
+        variables: dict[str, builtins.object] = {}
+        variables['id'] = id
+        if limit is not UNSET:
+            variables['limit'] = limit
+        return self.execute(RoomMessagesQuery, variables, task=task).room
 
     async def awatch_room(self, room: IDCoercible, agent_id: IDCoercible, filter_own: bool | None | UnsetType=UNSET, task: TaskLike | None=None) -> AsyncIterator[WatchRoomSubscriptionRoom]:
         """WatchRoom 

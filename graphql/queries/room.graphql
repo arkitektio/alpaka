@@ -28,3 +28,12 @@ query ListRooms(
     ...Room
   }
 }
+
+query RoomMessages($id: ID!, $limit: Int = 50) {
+  room(id: $id) {
+    id
+    messages(ordering: [{ createdAt: DESC }], pagination: { limit: $limit }) {
+      ...ListMessage
+    }
+  }
+}

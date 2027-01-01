@@ -13,3 +13,9 @@ fragment MemoryIndexEntry on Memory {
   description
   kind
 }
+
+fragment Instructions on Instructions {
+  id
+  text
+  updatedAt
+}

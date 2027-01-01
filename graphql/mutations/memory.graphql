@@ -7,3 +7,9 @@ mutation Remember($input: MemoryInput!) {
 mutation Forget($name: String!) {
   forget(input: { name: $name })
 }
+
+mutation SetMyInstructions($input: InstructionsInput!) {
+  setMyInstructions(input: $input) {
+    ...Instructions
+  }
+}
